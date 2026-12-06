@@ -27,7 +27,16 @@ canvas{display:block;touch-action:none;border-radius:10px}
 #scoreBtns{display:none}.note{font-size:12px;opacity:.9;text-align:center;line-height:1.6}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid #ffffff33;padding:7px;text-align:left}
 .big{font-size:34px;text-align:center;font-weight:900}
-.boxwrap{position:relative}.judge-mark{position:absolute;top:2px;right:6px;font-size:22px;font-weight:900;pointer-events:none}.judge-ok{color:#2e9e5b}.judge-no{color:#d64545}#boxes canvas{touch-action:none}#boxes{touch-action:none;overscroll-behavior:contain}html,body,canvas,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}</style></head><body><div id="app">
+.boxwrap{position:relative}.judge-mark{position:absolute;top:2px;right:6px;font-size:22px;font-weight:900;pointer-events:none}.judge-ok{color:#2e9e5b}.judge-no{color:#d64545}#boxes canvas{touch-action:none}#boxes{touch-action:none;overscroll-behavior:contain}html,body,canvas,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}#cells{display:flex;justify-content:center;gap:10px;margin:16px 0;flex-wrap:wrap;touch-action:none;overscroll-behavior:contain}
+.write-cell{position:relative}
+#cells canvas{width:min(23vw,180px);height:min(23vw,180px);min-width:84px;min-height:84px;background-color:#fff;border:2px solid #7fb2e5;border-radius:12px;box-shadow:0 3px 0 #0d1830;touch-action:none;background-image:linear-gradient(90deg,transparent 49.6%,#ddd 49.6%,#ddd 50.4%,transparent 50.4%),linear-gradient(transparent 49.6%,#ddd 49.6%,#ddd 50.4%,transparent 50.4%)}
+#question{font-size:24px;font-weight:800;margin:10px 0}
+#question strong{color:#ff7d9c}
+#answer{font-size:40px;font-weight:900;letter-spacing:10px;text-align:center;min-height:52px}
+#feedback{min-height:26px;font-weight:900}
+#controls .btn,#grading .btn{margin:3px}
+html,body,section,canvas,button,#question{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+</style></head><body><div id="app">
 
 <section id="home" class="screen on">
  <span class="badge"><span class="gold">ドラゴン</span> 漢字チャレンジ</span>
@@ -47,12 +56,16 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
  <span class="badge"><span class="gold">ドラゴン</span> 漢字チャレンジ</span>
  <div class="minihero" role="img" aria-label="青いドラゴンのイラスト"></div>
  <div class="panel">
-  <div id="qmeta">1 / 10 もん</div><div class="bar"><div id="barfill"></div></div>
-  <div class="parch"><div id="sentence"></div><div class="hint">漢字で書いてみよう！</div></div>
-  <div style="margin:8px 0"><label><input type="checkbox" id="penOnly"> Apple Pencil だけで かく（手がふれても反応しない）</label></div><div id="boxes"></div><div id="feedback" role="status" style="min-height:26px;font-weight:900;margin:4px 0"></div>
-  <div id="answerCard"><div style="font-size:13px;color:#555">こたえ</div><div id="answerKanji"></div><div id="answerReading" style="color:#555"></div></div>
-  <div id="mainBtns" class="row"><button class="btn green" onclick="autoCheck()">○ まるつけ</button><button class="btn" onclick="clearBoxes()">けす</button><button class="btn red" onclick="showAnswer()">こたえをみる</button><button class="btn" onclick="goHome()">ホームに戻る</button></div>
-  <div id="scoreBtns" class="row"><button class="btn green" onclick="score(true)">○ かけた！</button><button class="btn orange" onclick="score(false)">△ もういちど</button><button class="btn" onclick="goHome()">ホームに戻る</button></div>
+  <div id="count"></div>
+  <progress id="progress" style="width:100%"></progress>
+  <p>ピンクの ことばを かんじで かこう！</p>
+  <div id="question"></div>
+  <div class="mode"><label><input type="checkbox" id="penOnly"> Apple Pencil だけで かく（手がふれても反応しない）</label></div>
+  <div id="cells"></div>
+  <p id="feedback" role="status"></p>
+  <div id="controls"><button id="undo" class="btn" onclick="undoStroke()" disabled>↶ ひとつ もどる</button><button id="clear" class="btn" onclick="clearAll()">ぜんぶ けす</button><button id="check" class="btn green" onclick="checkWriting()">○ まるつけ</button><button id="parentBtn" class="btn" type="button" onclick="parentCheck()">おうちの人に まるつけ</button><button id="skip" class="btn" type="button" onclick="skipQuestion()">わからない</button></div>
+  <div id="grading" hidden><div id="answer"></div><p id="gradeMessage"></p><button class="btn green" id="nextAuto">つぎへ</button><button class="btn orange" onclick="retryWriting()">もういちど かく</button></div>
+  <button class="btn" onclick="goHome()">ホームに もどる</button>
  </div>
 </section>
 
@@ -82,24 +95,17 @@ function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Ma
 function start(n){const all=shuffle(QUESTIONS);queue=n>0?all.slice(0,Math.min(n,all.length)):all;begin()}
 function startReview(){const d=load();const pool=QUESTIONS.filter(q=>d.wrong.includes(q[2]+"|"+q[1]));if(!pool.length){alert("まちがえた問題は まだありません");return}queue=shuffle(pool);begin()}
 function begin(){idx=0;correct=0;mistakes=[];show('quiz');renderQ()}
-function renderQ(){
- const q=queue[idx];document.getElementById('qmeta').textContent=(idx+1)+" / "+queue.length+" もん";
- document.getElementById('barfill').style.width=((idx)/queue.length*100)+"%";
- document.getElementById('sentence').innerHTML=q[0].replace("___",'<span class="tgt">'+q[1]+"</span>");
- document.getElementById('answerCard').style.display='none';document.getElementById('scoreBtns').style.display='none';document.getElementById('mainBtns').style.display='flex';
- const boxes=document.getElementById('boxes');boxes.innerHTML='';ctxs=[];strokesList=[];document.getElementById('feedback').textContent='';
- const size=Math.min(200,Math.floor(300/q[2].length));
- [...q[2]].forEach((_,bi)=>{const w=document.createElement('div');w.className='boxwrap';
-  const c=document.createElement('canvas');c.width=size*2;c.height=size*2;c.style.width=size+'px';c.style.height=size+'px';w.appendChild(c);boxes.appendChild(w);
-  const x=c.getContext('2d');x.scale(2,2);x.lineWidth=5;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#203050';ctxs.push(x);strokesList.push([]);
-  let lx=0,ly=0,cur=null,active=null;const pos=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  c.onpointerdown=e=>{if(active!==null||(document.getElementById('penOnly').checked&&e.pointerType!=='pen')||(e.pointerType==='touch'&&(e.width>35||e.height>35)))return;e.preventDefault();c.setPointerCapture(e.pointerId);active=e.pointerId;[lx,ly]=pos(e);cur=[[lx,ly]];strokesList[bi].push(cur);x.beginPath();x.moveTo(lx,ly);x.lineTo(lx+.1,ly+.1);x.stroke()};
-  c.onpointermove=e=>{if(active!==e.pointerId||!cur)return;e.preventDefault();const[nx,ny]=pos(e);cur.push([nx,ny]);x.lineTo(nx,ny);x.stroke();lx=nx;ly=ny};
-  c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(active===e.pointerId){active=null;cur=null}};
- });
-}
-function clearBoxes(){ctxs.forEach((x,i)=>{const s=x.canvas.width/2;x.clearRect(0,0,s,s)});strokesList=strokesList.map(()=>[]);document.querySelectorAll('#boxes .judge-mark').forEach(e=>e.remove());document.getElementById('feedback').textContent=''}
-function showAnswer(){const q=queue[idx];document.getElementById('answerKanji').textContent=q[2];document.getElementById('answerReading').textContent=q[1];document.getElementById('answerCard').style.display='block';document.getElementById('mainBtns').style.display='none';document.getElementById('scoreBtns').style.display='flex'}
+let locked=false,strokeHistory=[];
+function updateUndo(){document.getElementById('undo').disabled=!strokeHistory.length||locked}
+function renderQ(){strokeHistory=[];locked=false;document.getElementById('clear').disabled=false;updateUndo();document.getElementById('feedback').textContent='';document.getElementById('check').disabled=false;const q=queue[idx];document.getElementById('count').textContent=(idx+1)+' / '+queue.length+' もん';const pr=document.getElementById('progress');pr.max=queue.length;pr.value=idx;const qe=document.getElementById('question');qe.textContent='';const parts=q[0].split('___');qe.append(document.createTextNode(parts[0]||''));const st=document.createElement('strong');st.textContent=q[1];qe.append(st,document.createTextNode(parts[1]||''));const cells=document.getElementById('cells');cells.replaceChildren();for(const ch of new Set(q[2]))template(ch).catch(()=>{});for(const ch of q[2]){const c=document.createElement('canvas');c.width=c.height=400;const wrap=document.createElement('div');wrap.className='write-cell';wrap.append(c);cells.append(wrap);const ctx=c.getContext('2d');let active=null;c.strokes=[];ctx.lineWidth=9;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#203050';const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*400/r.width,(e.clientY-r.top)*400/r.height]};c.onpointerdown=e=>{if(locked||active!==null||(document.getElementById('penOnly').checked&&e.pointerType!=='pen')||(e.pointerType==='touch'&&(e.width>35||e.height>35)))return;e.preventDefault();c.setPointerCapture(e.pointerId);active=e.pointerId;const p=pos(e);c.strokes.push([p]);strokeHistory.push({canvas:c,stroke:c.strokes.at(-1)});updateUndo();ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]+.1,p[1]+.1);ctx.stroke()};c.onpointermove=e=>{if(active!==e.pointerId||locked||!c.strokes.length)return;e.preventDefault();const p=pos(e);c.strokes.at(-1).push(p);ctx.lineTo(p[0],p[1]);ctx.stroke()};c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(active===e.pointerId)active=null}}document.getElementById('controls').hidden=false;document.getElementById('grading').hidden=true}
+function redrawCanvas(c){const ctx=c.getContext('2d');ctx.clearRect(0,0,400,400);for(const st of c.strokes){if(!st.length)continue;ctx.beginPath();ctx.moveTo(st[0][0],st[0][1]);ctx.lineTo(st[0][0]+.1,st[0][1]+.1);for(const p of st.slice(1))ctx.lineTo(p[0],p[1]);ctx.stroke()}}
+function undoStroke(){if(locked||!strokeHistory.length)return;const{canvas:c,stroke}=strokeHistory.pop();c.strokes=c.strokes.filter(st=>st!==stroke);redrawCanvas(c);document.getElementById('feedback').textContent='';updateUndo()}
+function clearAll(){if(locked)return;strokeHistory=[];document.querySelectorAll('#cells canvas').forEach(c=>{c.strokes=[];redrawCanvas(c)});document.getElementById('feedback').textContent='';updateUndo()}
+function showMarks(can,passes){can.forEach((c,i)=>{const wrap=c.parentElement;const mark=document.createElement('span');mark.className='judge-mark '+(passes[i]?'judge-ok':'judge-no');mark.textContent=passes[i]?'○':'×';mark.setAttribute('aria-label',passes[i]?'正解':'不正解');wrap.append(mark)})}
+async function checkWriting(){if(locked)return;const q=queue[idx],can=[...document.querySelectorAll('#cells canvas')];if(can.some(c=>!c.strokes.length)){document.getElementById('feedback').textContent='ぜんぶの マスに かいてね！';return}locked=true;updateUndo();document.getElementById('check').disabled=true;document.getElementById('clear').disabled=true;document.getElementById('feedback').textContent='まるつけ中…';try{const scores=await Promise.all(can.map(async(c,i)=>{const t=await template(q[2][i]);return distance(c.strokes,t)}));if(queue[idx]!==q||!document.getElementById('quiz').classList.contains('on'))return;if(scores.some(v=>!Number.isFinite(v)))throw Error('判定できません');const passes=scores.map(v=>v<.16);const good=passes.every(Boolean);showMarks(can,passes);document.getElementById('feedback').textContent=good?'○ せいかい！':'× もういちど！';document.getElementById('answer').textContent=good?'':q[2];document.getElementById('gradeMessage').textContent=good?'よくできたね！':'正しい字を おぼえよう！ つぎへ すすむと ふくしゅうに 入るよ。';const nb=document.getElementById('nextAuto');nb.textContent=good?'つぎへ':'つぎへ（ふくしゅうに入れる）';nb.onclick=()=>score(good);const pb=document.querySelector('#grading .btn.orange');pb.textContent='もういちど かく';pb.onclick=()=>retryWriting();document.getElementById('controls').hidden=true;document.getElementById('grading').hidden=false}catch(e){if(queue[idx]!==q||!document.getElementById('quiz').classList.contains('on'))return;locked=false;updateUndo();document.getElementById('clear').disabled=false;document.getElementById('check').disabled=false;document.getElementById('feedback').textContent='自動で まるつけできなかったよ。もう一度 まるつけを おしてね。'}}
+function parentCheck(){if(locked)return;const q=queue[idx],can=[...document.querySelectorAll('#cells canvas')];if(can.some(c=>!c.strokes.length)){document.getElementById('feedback').textContent='ぜんぶの マスに かいてね！';return}locked=true;updateUndo();document.getElementById('check').disabled=true;document.getElementById('clear').disabled=true;document.getElementById('feedback').textContent='おうちの人に 見てもらってね！';document.getElementById('answer').textContent=q[2];document.getElementById('gradeMessage').textContent='おうちの人へ： あってたら ○、ちがったら × を おしてね';const nb=document.getElementById('nextAuto');nb.textContent='○ あってる';nb.onclick=()=>score(true);const pb=document.querySelector('#grading .btn.orange');pb.textContent='× ちがう';pb.onclick=()=>score(false);document.getElementById('controls').hidden=true;document.getElementById('grading').hidden=false}
+function retryWriting(){document.querySelectorAll('#cells .judge-mark').forEach(e=>e.remove());locked=false;document.getElementById('clear').disabled=false;clearAll();document.getElementById('controls').hidden=false;document.getElementById('grading').hidden=true;document.getElementById('check').disabled=false}
+function skipQuestion(){if(locked)return;score(false)}
 function score(ok){const q=queue[idx];const id=q[2]+"|"+q[1];const d=load();
  if(ok){correct++;d.wrong=d.wrong.filter(w=>w!==id)}else{mistakes.push(q);if(!d.wrong.includes(id))d.wrong.push(id)}
  save(d);idx++;
@@ -139,8 +145,5 @@ let strokeFit=(from,to)=>from.every(st=>{let dd=st.map(p=>nearest(p,to));return 
 if(coverage(forward)<.78||coverage(back)<.78||!strokeFit(input,bb)||!strokeFit(target,aa))return 1;
 return (mean(forward)+mean(back))/2+.10*Math.max(quant(forward),quant(back))+.007*Math.abs(a.length-b.length)}
 async function template(ch){if(!cache.has(ch)){let key=ch.codePointAt(0).toString(16).padStart(5,'0');let urls=['https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/'+key+'.svg','https://raw.githubusercontent.com/KanjiVG/kanjivg/master/kanji/'+key+'.svg'];let p=(async()=>{for(let url of urls){let controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);try{let r=await fetch(url,{signal:controller.signal});if(!r.ok)continue;let doc=new DOMParser().parseFromString(await r.text(),'image/svg+xml');let paths=[...doc.getElementsByTagName('path')].filter(x=>x.hasAttribute('d'));if(!paths.length)continue;let svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width','109');svg.setAttribute('height','109');svg.setAttribute('viewBox','0 0 109 109');svg.style.cssText='position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';document.body.append(svg);try{return paths.map(path=>{let el=document.createElementNS(svg.namespaceURI,'path');el.setAttribute('d',path.getAttribute('d'));svg.append(el);let len=el.getTotalLength();return Array.from({length:25},(_,i)=>{let pt=el.getPointAtLength(len*i/24);return [pt.x,pt.y]})})}finally{svg.remove()}}catch(e){}finally{clearTimeout(timer)}}throw Error('字形データを取得できません')})();cache.set(ch,p);p.catch(()=>cache.delete(ch))}return cache.get(ch)}
-function showMarksG3(passes){document.querySelectorAll('#boxes .boxwrap').forEach((w,i)=>{const m=document.createElement('span');m.className='judge-mark '+(passes[i]?'judge-ok':'judge-no');m.textContent=passes[i]?'○':'×';w.appendChild(m)})}
-async function autoCheck(){const q=queue[idx];const fb=document.getElementById('feedback');if(strokesList.some(st=>!st.length)){fb.textContent='ぜんぶの マスに かいてね！';return}fb.textContent='まるつけ中…';try{const scores=[];for(let i=0;i<strokesList.length;i++){const t=await template(q[2][i]);scores.push(distance(strokesList[i],t))}const passes=scores.map(v=>v<.16);const good=passes.every(Boolean);showMarksG3(passes);if(good){fb.textContent='○ せいかい！';setTimeout(()=>score(true),900)}else{fb.textContent='× もういちど！ こたえを 見て かくにんしてね';showAnswer()}}catch(e){fb.textContent='自動で まるつけできなかったよ。「こたえをみる」で かくにんしてね'}}
-document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());const _bx=document.getElementById('boxes');_bx.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false});_bx.addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 renderCollection();renderCal();
 </script></body></html>
