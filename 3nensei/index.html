@@ -27,7 +27,7 @@ canvas{display:block;touch-action:none;border-radius:10px}
 #scoreBtns{display:none}.note{font-size:12px;opacity:.9;text-align:center;line-height:1.6}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid #ffffff33;padding:7px;text-align:left}
 .big{font-size:34px;text-align:center;font-weight:900}
-.boxwrap{position:relative}.judge-mark{position:absolute;top:2px;right:6px;font-size:22px;font-weight:900;pointer-events:none}.judge-ok{color:#2e9e5b}.judge-no{color:#d64545}</style></head><body><div id="app">
+.boxwrap{position:relative}.judge-mark{position:absolute;top:2px;right:6px;font-size:22px;font-weight:900;pointer-events:none}.judge-ok{color:#2e9e5b}.judge-no{color:#d64545}#boxes canvas{touch-action:none}#boxes{touch-action:none;overscroll-behavior:contain}html,body,canvas,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}</style></head><body><div id="app">
 
 <section id="home" class="screen on">
  <span class="badge"><span class="gold">ドラゴン</span> 漢字チャレンジ</span>
@@ -49,7 +49,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px
  <div class="panel">
   <div id="qmeta">1 / 10 もん</div><div class="bar"><div id="barfill"></div></div>
   <div class="parch"><div id="sentence"></div><div class="hint">漢字で書いてみよう！</div></div>
-  <div id="boxes"></div><div id="feedback" role="status" style="min-height:26px;font-weight:900;margin:4px 0"></div>
+  <div style="margin:8px 0"><label><input type="checkbox" id="penOnly"> Apple Pencil だけで かく（手がふれても反応しない）</label></div><div id="boxes"></div><div id="feedback" role="status" style="min-height:26px;font-weight:900;margin:4px 0"></div>
   <div id="answerCard"><div style="font-size:13px;color:#555">こたえ</div><div id="answerKanji"></div><div id="answerReading" style="color:#555"></div></div>
   <div id="mainBtns" class="row"><button class="btn green" onclick="autoCheck()">○ まるつけ</button><button class="btn" onclick="clearBoxes()">けす</button><button class="btn red" onclick="showAnswer()">こたえをみる</button><button class="btn" onclick="goHome()">ホームに戻る</button></div>
   <div id="scoreBtns" class="row"><button class="btn green" onclick="score(true)">○ かけた！</button><button class="btn orange" onclick="score(false)">△ もういちど</button><button class="btn" onclick="goHome()">ホームに戻る</button></div>
@@ -92,10 +92,10 @@ function renderQ(){
  [...q[2]].forEach((_,bi)=>{const w=document.createElement('div');w.className='boxwrap';
   const c=document.createElement('canvas');c.width=size*2;c.height=size*2;c.style.width=size+'px';c.style.height=size+'px';w.appendChild(c);boxes.appendChild(w);
   const x=c.getContext('2d');x.scale(2,2);x.lineWidth=5;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#203050';ctxs.push(x);strokesList.push([]);
-  let down=false,lx=0,ly=0,cur=null;const pos=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  c.addEventListener('pointerdown',e=>{down=true;[lx,ly]=pos(e);cur=[[lx,ly]];strokesList[bi].push(cur);c.setPointerCapture(e.pointerId);e.preventDefault()});
-  c.addEventListener('pointermove',e=>{if(!down)return;const[nx,ny]=pos(e);if(cur)cur.push([nx,ny]);x.beginPath();x.moveTo(lx,ly);x.lineTo(nx,ny);x.stroke();lx=nx;ly=ny;e.preventDefault()});
-  ['pointerup','pointercancel','pointerleave'].forEach(ev=>c.addEventListener(ev,()=>down=false));
+  let lx=0,ly=0,cur=null,active=null;const pos=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+  c.onpointerdown=e=>{if(active!==null||(document.getElementById('penOnly').checked&&e.pointerType!=='pen')||(e.pointerType==='touch'&&(e.width>35||e.height>35)))return;e.preventDefault();c.setPointerCapture(e.pointerId);active=e.pointerId;[lx,ly]=pos(e);cur=[[lx,ly]];strokesList[bi].push(cur);x.beginPath();x.moveTo(lx,ly);x.lineTo(lx+.1,ly+.1);x.stroke()};
+  c.onpointermove=e=>{if(active!==e.pointerId||!cur)return;e.preventDefault();const[nx,ny]=pos(e);cur.push([nx,ny]);x.lineTo(nx,ny);x.stroke();lx=nx;ly=ny};
+  c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(active===e.pointerId){active=null;cur=null}};
  });
 }
 function clearBoxes(){ctxs.forEach((x,i)=>{const s=x.canvas.width/2;x.clearRect(0,0,s,s)});strokesList=strokesList.map(()=>[]);document.querySelectorAll('#boxes .judge-mark').forEach(e=>e.remove());document.getElementById('feedback').textContent=''}
@@ -141,5 +141,6 @@ return (mean(forward)+mean(back))/2+.10*Math.max(quant(forward),quant(back))+.00
 async function template(ch){if(!cache.has(ch)){let key=ch.codePointAt(0).toString(16).padStart(5,'0');let urls=['https://cdn.jsdelivr.net/gh/KanjiVG/kanjivg@master/kanji/'+key+'.svg','https://raw.githubusercontent.com/KanjiVG/kanjivg/master/kanji/'+key+'.svg'];let p=(async()=>{for(let url of urls){let controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);try{let r=await fetch(url,{signal:controller.signal});if(!r.ok)continue;let doc=new DOMParser().parseFromString(await r.text(),'image/svg+xml');let paths=[...doc.getElementsByTagName('path')].filter(x=>x.hasAttribute('d'));if(!paths.length)continue;let svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('width','109');svg.setAttribute('height','109');svg.setAttribute('viewBox','0 0 109 109');svg.style.cssText='position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';document.body.append(svg);try{return paths.map(path=>{let el=document.createElementNS(svg.namespaceURI,'path');el.setAttribute('d',path.getAttribute('d'));svg.append(el);let len=el.getTotalLength();return Array.from({length:25},(_,i)=>{let pt=el.getPointAtLength(len*i/24);return [pt.x,pt.y]})})}finally{svg.remove()}}catch(e){}finally{clearTimeout(timer)}}throw Error('字形データを取得できません')})();cache.set(ch,p);p.catch(()=>cache.delete(ch))}return cache.get(ch)}
 function showMarksG3(passes){document.querySelectorAll('#boxes .boxwrap').forEach((w,i)=>{const m=document.createElement('span');m.className='judge-mark '+(passes[i]?'judge-ok':'judge-no');m.textContent=passes[i]?'○':'×';w.appendChild(m)})}
 async function autoCheck(){const q=queue[idx];const fb=document.getElementById('feedback');if(strokesList.some(st=>!st.length)){fb.textContent='ぜんぶの マスに かいてね！';return}fb.textContent='まるつけ中…';try{const scores=[];for(let i=0;i<strokesList.length;i++){const t=await template(q[2][i]);scores.push(distance(strokesList[i],t))}const passes=scores.map(v=>v<.16);const good=passes.every(Boolean);showMarksG3(passes);if(good){fb.textContent='○ せいかい！';setTimeout(()=>score(true),900)}else{fb.textContent='× もういちど！ こたえを 見て かくにんしてね';showAnswer()}}catch(e){fb.textContent='自動で まるつけできなかったよ。「こたえをみる」で かくにんしてね'}}
+document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());const _bx=document.getElementById('boxes');_bx.addEventListener('touchstart',e=>{if(e.cancelable)e.preventDefault()},{passive:false});_bx.addEventListener('touchmove',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
 renderCollection();renderCal();
 </script></body></html>
